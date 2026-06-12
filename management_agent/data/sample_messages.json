@@ -1,0 +1,26 @@
+[
+  {
+    "message_id": "mail-001",
+    "sender": "pm@example.com",
+    "subject": "报价评审安排",
+    "body": "请在今天下班前完成新版报价评审，并把风险点同步给销售团队。",
+    "received_at": "2026-06-11T09:30:00+08:00",
+    "channel": "email"
+  },
+  {
+    "message_id": "msg-002",
+    "sender": "ops@example.com",
+    "subject": "上线准备",
+    "body": "TODO: 明天提交上线检查清单。需要确认数据库备份和回滚负责人。",
+    "received_at": "2026-06-11T10:10:00+08:00",
+    "channel": "message"
+  },
+  {
+    "message_id": "mail-003",
+    "sender": "hr@example.com",
+    "subject": "团建照片",
+    "body": "这是一封通知邮件，无需处理。",
+    "received_at": "2026-06-11T11:00:00+08:00",
+    "channel": "email"
+  }
+]

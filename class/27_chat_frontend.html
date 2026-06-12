@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Agent Chat</title>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; }
+        #chat-box { border: 1px solid #ccc; height: 400px; overflow-y: auto; padding: 10px; margin-bottom: 10px; }
+        .user-msg { color: blue; margin: 5px 0; }
+        .ai-msg { color: green; margin: 5px 0; white-space: pre-wrap; }
+        .tool-msg { color: gray; font-style: italic; }
+        input { width: 80%; padding: 8px; }
+        button { padding: 8px 16px; }
+    </style>
+</head>
+<body>
+    <h2>Agent Chat</h2>
+    <div id="chat-box"></div>
+    <input type="text" id="input" placeholder="输入消息..." onkeypress="if(event.key==='Enter')sendMessage()">
+    <button onclick="sendMessage()">发送</button>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+        const input = document.getElementById('input');
+
+        async function sendMessage() {
+            const message = input.value.trim();
+            if (!message) return;
+            
+            // 显示用户消息
+            chatBox.innerHTML += `<div class="user-msg"><b>你:</b> ${message}</div>`;
+            input.value = '';
+            
+            // 创建 AI 回复容器
+            const aiDiv = document.createElement('div');
+            aiDiv.className = 'ai-msg';
+            aiDiv.innerHTML = '<b>AI:</b> ';
+            chatBox.appendChild(aiDiv);
+            
+            // 自动判断环境：本地开发时调用 localhost，部署到云服务器后调用同域名的 /api/chat/stream（由 Nginx 代理）
+            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
+            const apiUrl = isLocal ? 'http://localhost:8000/chat/stream' : '/api/chat/stream';
+            // const apiUrl = isLocal ? 'http://localhost:8000/chat/stream' : 'http://ip:8000/chat/stream'; // 解释：未配置nginx代理，需要指定ip
+            
+            // 调用流式 API
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({message: message, session_id: 'web_user'}),
+                });
+                console.log(response);
+                
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                
+                while (true) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    
+                    buffer += decoder.decode(value, {stream: true});
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    
+                    for (const line of lines) {
+                        if (line.trim() === '') continue;
+                        if (line.startsWith('data: ')) {
+                            const jsonStr = line.slice(6).trim();
+                            if (jsonStr === '[DONE]') continue;
+                            try {
+                                const data = JSON.parse(jsonStr);
+                                console.log(data.type);
+                                if (data.type === 'token') {
+                                    console.log('token:', data.content);
+                                    // 转义 HTML 防止解析错误，并将换行转为 <br>
+                                    const textNode = document.createTextNode(data.content);
+                                    aiDiv.appendChild(textNode);
+                                } else if (data.type === 'tool_call') {
+                                    const toolDiv = document.createElement('div');
+                                    toolDiv.className = 'tool-msg';
+                                    toolDiv.innerHTML = `🔧 调用工具: ${data.tool}`;
+                                    chatBox.insertBefore(toolDiv, aiDiv);
+                                }
+                            } catch (err) {
+                                console.error('解析 JSON 失败:', err, '原始字符串:', jsonStr);
+                            }
+                        }
+                    }
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+            } catch (e) {
+                aiDiv.innerHTML += `<span style="color:red">请求失败: ${e.message}</span>`;
+            }
+        }
+    </script>
+</body>
+</html>
