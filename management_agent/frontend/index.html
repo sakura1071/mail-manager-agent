@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Management Agent</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">MA</div>
+        <div>
+          <h1>Management Agent</h1>
+          <div id="healthBadge" class="status-badge pending">检查中</div>
+        </div>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-view="mail">163 邮箱</button>
+        <button class="nav-item" data-view="manual">手动消息</button>
+        <button class="nav-item" data-view="preferences">用户偏好</button>
+        <button class="nav-item" data-view="memory">记忆系统</button>
+        <button class="nav-item" data-view="summary">最新摘要</button>
+        <button class="nav-item" data-view="system">系统状态</button>
+      </nav>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <h2 id="viewTitle">163 邮箱</h2>
+          <div id="viewMeta" class="muted">待处理</div>
+        </div>
+        <button id="refreshHealth" class="button secondary" type="button">刷新状态</button>
+      </header>
+
+      <section id="mailView" class="view active">
+        <form id="mailForm" class="panel form-panel">
+          <div class="panel-title">邮箱区间处理</div>
+          <div class="form-grid">
+            <label>
+              <span>开始日期</span>
+              <input id="mailDateFrom" type="date">
+            </label>
+            <label>
+              <span>结束日期</span>
+              <input id="mailDateTo" type="date">
+            </label>
+            <label>
+              <span>邮箱地址</span>
+              <input id="mailEmail" type="email" placeholder="留空使用配置文件">
+            </label>
+            <label>
+              <span>授权码</span>
+              <input id="mailAuth" type="password" autocomplete="off" placeholder="留空使用配置文件">
+            </label>
+            <label>
+              <span>邮箱文件夹</span>
+              <input id="mailMailbox" type="text" placeholder="INBOX">
+            </label>
+            <label>
+              <span>读取上限</span>
+              <input id="mailLimit" type="number" min="1" step="1" placeholder="不限">
+            </label>
+            <label>
+              <span>输出模式</span>
+              <select id="mailOutputMode">
+                <option value="file">file</option>
+                <option value="api">api</option>
+              </select>
+            </label>
+            <label>
+              <span>外部 API</span>
+              <input id="mailApiEndpoint" type="url" placeholder="output_mode=api 时填写">
+            </label>
+            <label class="wide">
+              <span>报告目录</span>
+              <input id="mailReportDir" type="text" placeholder="留空使用 data/mail_reports">
+            </label>
+          </div>
+          <div class="switch-row">
+            <label><input id="mailEnableLlm" type="checkbox" checked> LLM</label>
+            <label><input id="mailFallback" type="checkbox"> 规则降级</label>
+            <label><input id="mailGenerateReport" type="checkbox" checked> 邮件报告</label>
+            <label><input id="mailTxt" type="checkbox" checked> txt</label>
+            <label><input id="mailXls" type="checkbox" checked> xls</label>
+          </div>
+          <div class="actions">
+            <button class="button primary" type="submit">处理邮箱</button>
+            <button id="clearMailForm" class="button ghost" type="button">清空凭据</button>
+            <span id="mailStatus" class="inline-status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="manualView" class="view">
+        <form id="manualForm" class="panel form-panel">
+          <div class="panel-title">消息处理</div>
+          <div class="form-grid">
+            <label>
+              <span>参考日期</span>
+              <input id="manualReferenceDate" type="date">
+            </label>
+            <label>
+              <span>输出模式</span>
+              <select id="manualOutputMode">
+                <option value="file">file</option>
+                <option value="api">api</option>
+              </select>
+            </label>
+            <label class="wide">
+              <span>外部 API</span>
+              <input id="manualApiEndpoint" type="url" placeholder="output_mode=api 时填写">
+            </label>
+          </div>
+          <div class="editor-grid">
+            <label>
+              <span>消息 JSON</span>
+              <textarea id="manualMessages" spellcheck="false"></textarea>
+            </label>
+            <label>
+              <span>偏好更新 JSON</span>
+              <textarea id="manualPreferences" spellcheck="false">{}</textarea>
+            </label>
+          </div>
+          <div class="switch-row">
+            <label><input id="manualEnableLlm" type="checkbox" checked> LLM</label>
+            <label><input id="manualFallback" type="checkbox"> 规则降级</label>
+          </div>
+          <div class="actions">
+            <button class="button primary" type="submit">处理消息</button>
+            <button id="resetManualSample" class="button ghost" type="button">载入示例</button>
+            <span id="manualStatus" class="inline-status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="preferencesView" class="view">
+        <div class="panel form-panel">
+          <div class="panel-title">用户偏好</div>
+          <label class="stacked">
+            <span>preferences JSON</span>
+            <textarea id="preferencesJson" spellcheck="false"></textarea>
+          </label>
+          <div class="actions">
+            <button id="loadPreferences" class="button secondary" type="button">读取偏好</button>
+            <button id="savePreferences" class="button primary" type="button">保存偏好</button>
+            <span id="preferencesStatus" class="inline-status"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="memoryView" class="view">
+        <div class="panel form-panel">
+          <div class="panel-title">记忆系统</div>
+          <div class="switch-row fixed">
+            <label><input id="clearProcessed" type="checkbox" checked> 已处理邮件</label>
+            <label><input id="clearTasks" type="checkbox" checked> 任务历史</label>
+            <label><input id="clearSummaries" type="checkbox" checked> 摘要历史</label>
+            <label><input id="resetPreferences" type="checkbox"> 重置偏好</label>
+          </div>
+          <div class="actions">
+            <button id="clearMemory" class="button danger" type="button">清除记忆</button>
+            <span id="memoryStatus" class="inline-status"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="summaryView" class="view">
+        <div class="panel">
+          <div class="panel-title">最新摘要</div>
+          <div class="actions compact-actions">
+            <button id="loadLatestSummary" class="button secondary" type="button">读取摘要</button>
+            <span id="summaryStatus" class="inline-status"></span>
+          </div>
+          <pre id="latestSummary" class="code-block"></pre>
+        </div>
+      </section>
+
+      <section id="systemView" class="view">
+        <div class="panel">
+          <div class="panel-title">系统状态</div>
+          <div id="systemStats" class="stats-grid"></div>
+          <pre id="systemJson" class="code-block"></pre>
+        </div>
+      </section>
+
+      <section id="resultPanel" class="panel result-panel hidden">
+        <div class="panel-title">处理结果</div>
+        <div id="resultStats" class="stats-grid"></div>
+        <div id="errorList" class="error-list hidden"></div>
+        <div id="mailReportBlock" class="result-block hidden">
+          <h3>邮件概览</h3>
+          <p id="reportOverview" class="overview"></p>
+          <div id="downloadLinks" class="download-row"></div>
+          <div id="categoryCounts" class="category-list"></div>
+          <div id="valuableSummaries" class="summary-list"></div>
+        </div>
+        <div id="todosBlock" class="result-block hidden">
+          <h3>待办事项</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>优先级</th><th>标题</th><th>截止日期</th><th>来源</th></tr>
+              </thead>
+              <tbody id="todosTable"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="tasksBlock" class="result-block hidden">
+          <h3>任务记录</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>状态</th><th>标题</th><th>负责人</th><th>创建时间</th></tr>
+              </thead>
+              <tbody id="tasksTable"></tbody>
+            </table>
+          </div>
+        </div>
+        <details class="raw-details">
+          <summary>原始响应</summary>
+          <pre id="rawResult" class="code-block"></pre>
+        </details>
+      </section>
+    </main>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

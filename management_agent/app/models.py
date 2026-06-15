@@ -117,6 +117,52 @@ class DailySummary:
 
 
 @dataclass
+class MailClassification:
+    message_id: str
+    category: str
+    category_label: str
+    confidence: float
+    value_score: int
+    is_valuable: bool
+    reasons: List[str]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class MailBriefSummary:
+    message_id: str
+    subject: str
+    sender: str
+    received_at: Optional[str]
+    category: str
+    category_label: str
+    is_valuable: bool
+    summary: str
+    value_score: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class MailDigestReport:
+    date_from: str
+    date_to: str
+    total_messages: int
+    valuable_messages: int
+    category_counts: Dict[str, int]
+    overview: str
+    classifications: List[Dict[str, Any]]
+    valuable_summaries: List[Dict[str, Any]]
+    export_paths: Dict[str, str]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
 class AgentResult:
     messages_seen: int
     new_messages: int
@@ -127,4 +173,3 @@ class AgentResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-

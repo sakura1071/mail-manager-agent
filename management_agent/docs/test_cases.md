@@ -29,8 +29,21 @@
 | TC-008 | 健康检查 | `GET /health` | 返回 `status=ok` |
 | TC-009 | 执行流程 | `POST /run` 传入消息列表 | 返回待办、任务、摘要 |
 | TC-010 | 用户偏好 | `PUT /preferences` 更新配置 | 后续运行使用新偏好 |
+| TC-011 | 163 邮箱接口缺少授权 | `POST /run/163-mail` 不传 `password/auth_code` | 返回 400 |
 
-## 5. 执行命令
+## 5. 网易 163 IMAP 邮箱读取
+
+| 编号 | 场景 | 输入 | 预期 |
+| --- | --- | --- | --- |
+| TC-012 | 指定单日读取 | `date_from=2026-06-12`，`date_to=2026-06-12` | IMAP 搜索条件为 `SINCE 12-Jun-2026 BEFORE 13-Jun-2026` |
+| TC-013 | 解析 RFC822 邮件 | IMAP 返回一封邮件 | 转换为内部 `Message`，包含主题、发件人、正文和元数据 |
+| TC-014 | 读取邮箱后处理 | mock IMAP 返回含待办邮件 | 复用 Agent 流程创建任务和摘要 |
+| TC-015 | 邮箱选择 fallback | `EXAMINE INBOX` 返回 `NO` | 自动改用 `SELECT INBOX` 并继续处理 |
+| TC-016 | 邮箱配置文件 | `data/netease_email.json` 使用 `email/key` 字段 | 正确归一化为 `email_address/auth_code` |
+| TC-017 | Unsafe Login 处理 | IMAP 返回 `Unsafe Login` | 返回可操作的网易安全登录提示 |
+| TC-018 | 中文乱码修复 | UTF-8 被误按 Latin-1 解码 | 修复为可读中文 |
+
+## 6. 执行命令
 
 ```bash
 cd management_agent

@@ -1,5 +1,8 @@
 __pycache__/
 *.pyc
 data/memory.json
+data/mail_reports/
+data/netease_email.json
 data/tasks.jsonl
 data/summaries/*.md
+logs/

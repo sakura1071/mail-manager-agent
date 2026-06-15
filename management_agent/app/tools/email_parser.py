@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any, Dict, Iterable, List, Optional
 
 from ..models import Message, TodoItem, stable_hash
@@ -71,12 +72,13 @@ class EmailParserTool:
 
         for raw_message in messages:
             message = self._coerce_message(raw_message)
+            message_reference_date = self._message_reference_date(message, reference_date)
             for candidate in self._candidate_sentences(message):
                 if not self._looks_actionable(candidate):
                     continue
 
-                due_date = self._extract_due_date(candidate, reference_date)
-                priority, reason = scorer.score(candidate, due_date, reference_date)
+                due_date = self._extract_due_date(candidate, message_reference_date)
+                priority, reason = scorer.score(candidate, due_date, message_reference_date)
                 title = self._clean_title(candidate)
                 todo_id = stable_hash([message.message_id, title, candidate], length=20)
                 if todo_id in seen_todo_ids:
@@ -205,3 +207,17 @@ class EmailParserTool:
                 return reference_date + timedelta(days=delta)
 
         return None
+
+    @staticmethod
+    def _message_reference_date(message: Message, fallback: date) -> date:
+        if not message.received_at:
+            return fallback
+        value = str(message.received_at)
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            pass
+        try:
+            return parsedate_to_datetime(value).date()
+        except (TypeError, ValueError, IndexError, AttributeError):
+            return fallback

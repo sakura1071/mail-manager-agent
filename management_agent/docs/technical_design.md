@@ -10,8 +10,9 @@ Client/API
 FastAPI
    |
 LangGraph Workflow
-   |
+  |
    +-- MemoryStore
+   +-- IMAP163MailFetcherTool
    +-- EmailParserTool
    +-- TaskCreatorTool
    +-- SummaryGeneratorTool
@@ -44,6 +45,24 @@ Local files / Optional external task API
 - 提取截止时间。
 - 调用优先级评分器生成优先级。
 - 输出 `TodoItem` 列表。
+
+### 2.2.1 网易 163 IMAP 读取工具
+
+位置：`app/tools/imap_fetcher.py`
+
+职责：
+
+- 使用 IMAP over SSL 连接网易 163 邮箱，默认 `imap.163.com:993`。
+- 支持 `date_from` 和 `date_to` 日期范围批量读取邮件。
+- 日期范围为空时默认读取当天全天邮件。
+- IMAP 搜索条件使用 `SINCE <date_from>` 和 `BEFORE <date_to + 1 day>`，因此业务语义是包含起止日期。
+- 支持从 `data/netease_email.json` 读取邮箱地址和授权码，兼容 `email_address/auth_code` 与 `email/key` 字段。
+- 登录后发送 IMAP `ID` 客户端标识，兼容网易邮箱的安全登录检查。
+- 邮箱选择时优先尝试请求的邮箱名；只读选择失败后 fallback 到普通 `SELECT`，并尝试服务器 `LIST` 返回的邮箱名。
+- 将 RFC822 邮件解析为内部 `Message` 模型。
+- 优先解析纯文本正文，HTML 邮件会做基础标签清理。
+- 对 UTF-8 被误按 Latin-1/CP1252 解码的中文内容做轻量修复。
+- 读取到的邮件继续复用现有 LangGraph Agent 流程。
 
 ### 2.3 优先级评分
 
@@ -121,6 +140,7 @@ START -> load_memory -> filter_messages -> parse_messages -> create_tasks -> sum
 
 - `GET /health`
 - `POST /run`
+- `POST /run/163-mail`
 - `GET /preferences`
 - `PUT /preferences`
 - `GET /summaries/latest`
@@ -149,6 +169,7 @@ uvicorn app.main:app --reload
 ## 7. 可扩展点
 
 - 将 `EmailParserTool` 替换为 LLM 结构化抽取。
+- 将 `IMAP163MailFetcherTool` 扩展到 Gmail、Outlook、企业邮箱等 IMAP 服务。
 - 将 `TaskCreatorTool` 接入 Jira、飞书、多维表格、Todoist。
 - 将 `MemoryStore` 替换为 SQLite、Redis 或向量记忆。
 - 为 LangGraph 增加人工确认节点、重试节点和条件分支。

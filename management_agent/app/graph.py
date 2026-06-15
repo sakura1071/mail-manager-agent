@@ -7,9 +7,19 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, TypedDict
 
+from .llm_client import LLMClient
 from .memory import DEFAULT_MEMORY_PATH, MemoryStore
 from .models import AgentResult, DailySummary, Message, TaskRecord, TodoItem
 from .tools.email_parser import EmailParserTool
+from .tools.imap_fetcher import (
+    DEFAULT_MAILBOX,
+    NETEASE_163_IMAP_HOST,
+    NETEASE_163_IMAP_PORT,
+    IMAP163MailFetcherTool,
+    normalize_date_range,
+)
+from .tools.llm_enhancer import LLMMailReportTool, LLMTodoExtractor
+from .tools.mail_reporter import MailReportTool
 from .tools.summarizer import SummaryGeneratorTool
 from .tools.task_creator import TaskCreatorTool
 
@@ -63,11 +73,20 @@ def build_management_graph(
     memory_path: Optional[str | Path] = None,
     task_output_path: Optional[str | Path] = None,
     summary_output_dir: Optional[str | Path] = None,
+    enable_llm: bool = True,
+    fallback_to_rules: bool = False,
+    llm_client: Optional[LLMClient] = None,
 ):
     memory = MemoryStore(memory_path or DEFAULT_MEMORY_PATH)
     parser = EmailParserTool()
     task_creator = TaskCreatorTool(task_output_path)
     summarizer = SummaryGeneratorTool(summary_output_dir)
+    llm_client = llm_client or (LLMClient.from_env() if enable_llm else None)
+    llm_todo_extractor = (
+        LLMTodoExtractor(llm_client)
+        if enable_llm and llm_client and llm_client.is_configured
+        else None
+    )
 
     def load_memory(state: WorkflowState) -> Dict[str, Any]:
         preferences_update = state.get("preferences_update") or {}
@@ -99,11 +118,42 @@ def build_management_graph(
 
     def parse_messages(state: WorkflowState) -> Dict[str, Any]:
         reference_date = _parse_reference_date(state.get("reference_date"))
+        if not state.get("new_messages", []):
+            return {"todos": []}
+        if enable_llm:
+            if not llm_todo_extractor:
+                message = "LLM todo extraction is enabled but no configured LLM client was found"
+                if not fallback_to_rules:
+                    raise RuntimeError(message)
+                errors = list(state.get("errors") or [])
+                errors.append(f"{message}; fallback_to_rules=true, using rules")
+                todos = parser.run(
+                    state.get("new_messages", []),
+                    preferences=state.get("preferences") or {},
+                    reference_date=reference_date,
+                )
+                return {"todos": todos, "errors": errors}
+            try:
+                todos = llm_todo_extractor.run(
+                    state.get("new_messages", []),
+                    preferences=state.get("preferences") or {},
+                    reference_date=reference_date,
+                )
+                return {"todos": todos}
+            except Exception as exc:
+                if not fallback_to_rules:
+                    raise RuntimeError(
+                        f"LLM todo extraction failed and fallback_to_rules=false: {exc}"
+                    ) from exc
+                errors = list(state.get("errors") or [])
+                errors.append(f"LLM todo extraction failed; fallback_to_rules=true, using rules: {exc}")
         todos = parser.run(
             state.get("new_messages", []),
             preferences=state.get("preferences") or {},
             reference_date=reference_date,
         )
+        if enable_llm and fallback_to_rules:
+            return {"todos": todos, "errors": errors}
         return {"todos": todos}
 
     def create_tasks(state: WorkflowState) -> Dict[str, Any]:
@@ -187,11 +237,17 @@ def run_management_agent(
     api_endpoint: Optional[str] = None,
     preferences_update: Optional[Dict[str, Any]] = None,
     reference_date: Optional[str] = None,
+    enable_llm: bool = True,
+    fallback_to_rules: bool = False,
+    llm_client: Optional[LLMClient] = None,
 ) -> Dict[str, Any]:
     workflow = build_management_graph(
         memory_path=memory_path,
         task_output_path=task_output_path,
         summary_output_dir=summary_output_dir,
+        enable_llm=enable_llm,
+        fallback_to_rules=fallback_to_rules,
+        llm_client=llm_client,
     )
     final_state = workflow.invoke(
         {
@@ -206,6 +262,117 @@ def run_management_agent(
         }
     )
     return _state_to_result(final_state).to_dict()
+
+
+def run_163_mail_agent(
+    email_address: str,
+    password: str,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    mailbox: str = DEFAULT_MAILBOX,
+    imap_host: str = NETEASE_163_IMAP_HOST,
+    imap_port: int = NETEASE_163_IMAP_PORT,
+    limit: Optional[int] = None,
+    memory_path: Optional[str | Path] = None,
+    task_output_path: Optional[str | Path] = None,
+    summary_output_dir: Optional[str | Path] = None,
+    output_mode: str = "file",
+    api_endpoint: Optional[str] = None,
+    preferences_update: Optional[Dict[str, Any]] = None,
+    fetcher: Optional[IMAP163MailFetcherTool] = None,
+    generate_mail_report: bool = True,
+    report_formats: Optional[List[str]] = None,
+    report_output_dir: Optional[str | Path] = None,
+    enable_llm: bool = True,
+    fallback_to_rules: bool = False,
+    llm_client: Optional[LLMClient] = None,
+) -> Dict[str, Any]:
+    date_range = normalize_date_range(date_from, date_to)
+    fetcher = fetcher or IMAP163MailFetcherTool()
+    llm_client = llm_client or (LLMClient.from_env() if enable_llm else None)
+    messages = fetcher.run(
+        email_address=email_address,
+        password=password,
+        date_from=date_range.date_from,
+        date_to=date_range.date_to,
+        imap_host=imap_host,
+        imap_port=imap_port,
+        mailbox=mailbox,
+        limit=limit,
+    )
+    result = run_management_agent(
+        messages=[message.to_dict() for message in messages],
+        memory_path=memory_path,
+        task_output_path=task_output_path,
+        summary_output_dir=summary_output_dir,
+        output_mode=output_mode,
+        api_endpoint=api_endpoint,
+        preferences_update=preferences_update,
+        reference_date=date_range.date_to.isoformat(),
+        enable_llm=enable_llm,
+        fallback_to_rules=fallback_to_rules,
+        llm_client=llm_client,
+    )
+    result["mail_fetch"] = {
+        "provider": "netease_163",
+        "imap_host": imap_host,
+        "mailbox": mailbox,
+        "date_from": date_range.date_from.isoformat(),
+        "date_to": date_range.date_to.isoformat(),
+        "fetched_messages": len(messages),
+    }
+    if generate_mail_report:
+        if enable_llm:
+            if not llm_client or not llm_client.is_configured:
+                message = "LLM mail report is enabled but no configured LLM client was found"
+                if not fallback_to_rules:
+                    raise RuntimeError(message)
+                result.setdefault("errors", []).append(
+                    f"{message}; fallback_to_rules=true, using rules"
+                )
+                report = MailReportTool(report_output_dir).run(
+                    messages=messages,
+                    date_from=date_range.date_from.isoformat(),
+                    date_to=date_range.date_to.isoformat(),
+                    export_formats=report_formats or ["txt"],
+                    output_dir=report_output_dir,
+                )
+                result["mail_report"] = report.to_dict()
+                return result
+            try:
+                report_tool = LLMMailReportTool(llm_client, report_output_dir)
+                report = report_tool.run(
+                    messages=messages,
+                    date_from=date_range.date_from.isoformat(),
+                    date_to=date_range.date_to.isoformat(),
+                    export_formats=report_formats or ["txt"],
+                    output_dir=report_output_dir,
+                )
+            except Exception as exc:
+                if not fallback_to_rules:
+                    raise RuntimeError(
+                        f"LLM mail report failed and fallback_to_rules=false: {exc}"
+                    ) from exc
+                result.setdefault("errors", []).append(
+                    f"LLM mail report failed; fallback_to_rules=true, using rules: {exc}"
+                )
+                report = MailReportTool(report_output_dir).run(
+                    messages=messages,
+                    date_from=date_range.date_from.isoformat(),
+                    date_to=date_range.date_to.isoformat(),
+                    export_formats=report_formats or ["txt"],
+                    output_dir=report_output_dir,
+                )
+        else:
+            report = MailReportTool(report_output_dir).run(
+                messages=messages,
+                date_from=date_range.date_from.isoformat(),
+                date_to=date_range.date_to.isoformat(),
+                export_formats=report_formats or ["txt"],
+                output_dir=report_output_dir,
+            )
+        result["mail_report"] = report.to_dict()
+    return result
 
 
 def load_sample_messages(path: Optional[str | Path] = None) -> List[Dict[str, Any]]:
@@ -235,4 +402,3 @@ def _parse_reference_date(value: Optional[str]) -> date:
 if __name__ == "__main__":
     result = run_management_agent(load_sample_messages())
     print(json.dumps(result, ensure_ascii=False, indent=2))
-

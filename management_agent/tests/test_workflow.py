@@ -34,6 +34,7 @@ class WorkflowTests(unittest.TestCase):
                 task_output_path=task_path,
                 summary_output_dir=summary_dir,
                 reference_date="2026-06-11",
+                enable_llm=False,
             )
             second = run_management_agent(
                 messages,
@@ -41,6 +42,7 @@ class WorkflowTests(unittest.TestCase):
                 task_output_path=task_path,
                 summary_output_dir=summary_dir,
                 reference_date="2026-06-11",
+                enable_llm=False,
             )
 
             task_lines = task_path.read_text(encoding="utf-8").splitlines()

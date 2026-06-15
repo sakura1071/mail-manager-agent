@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -27,7 +28,7 @@ DEFAULT_PREFERENCES: Dict[str, Any] = {
 def _initial_memory() -> Dict[str, Any]:
     return {
         "processed_message_ids": [],
-        "preferences": dict(DEFAULT_PREFERENCES),
+        "preferences": deepcopy(DEFAULT_PREFERENCES),
         "task_history": [],
         "daily_summaries": [],
     }
@@ -98,12 +99,55 @@ class MemoryStore:
             return None
         return summaries[-1]
 
+    def clear(
+        self,
+        clear_processed: bool = True,
+        clear_task_history: bool = True,
+        clear_summaries: bool = True,
+        reset_preferences: bool = False,
+    ) -> Dict[str, Any]:
+        memory = self.load()
+        before = {
+            "processed_message_ids": len(memory.get("processed_message_ids") or []),
+            "task_history": len(memory.get("task_history") or []),
+            "daily_summaries": len(memory.get("daily_summaries") or []),
+            "preferences_reset": reset_preferences,
+        }
+
+        if clear_processed:
+            memory["processed_message_ids"] = []
+        if clear_task_history:
+            memory["task_history"] = []
+        if clear_summaries:
+            memory["daily_summaries"] = []
+        if reset_preferences:
+            memory["preferences"] = deepcopy(DEFAULT_PREFERENCES)
+
+        self.save(memory)
+        after = {
+            "processed_message_ids": len(memory.get("processed_message_ids") or []),
+            "task_history": len(memory.get("task_history") or []),
+            "daily_summaries": len(memory.get("daily_summaries") or []),
+        }
+        return {
+            "memory_path": str(self.path),
+            "cleared": {
+                "processed_message_ids": clear_processed,
+                "task_history": clear_task_history,
+                "daily_summaries": clear_summaries,
+                "preferences": reset_preferences,
+            },
+            "before": before,
+            "after": after,
+            "preferences": memory.get("preferences") or {},
+        }
+
     @staticmethod
     def _merge_preferences(
         patch: Dict[str, Any],
         base: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        merged = dict(DEFAULT_PREFERENCES)
+        merged = deepcopy(DEFAULT_PREFERENCES)
         if base:
             merged.update(base)
         for key, value in (patch or {}).items():
@@ -116,4 +160,3 @@ class MemoryStore:
             else:
                 merged[key] = value
         return merged
-

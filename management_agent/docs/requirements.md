@@ -32,6 +32,10 @@
   - `please`
   - `need to`
 - 从消息正文中抽取候选待办，生成标准化 `TodoItem`。
+- 支持通过 API 触发读取网易 163 邮箱中的邮件。
+- 网易 163 邮箱读取支持用户指定日期范围。
+- 当用户不指定日期范围时，默认读取当天全天邮件。
+- 邮箱通信采用 IMAP 协议，默认连接 `imap.163.com:993`。
 
 ### 3.2 按优先级排序待办
 
@@ -97,6 +101,7 @@
 
 - `GET /health`：健康检查。
 - `POST /run`：执行完整 Agent 流程。
+- `POST /run/163-mail`：通过 IMAP 读取网易 163 邮箱邮件，并执行完整 Agent 流程。
 - `GET /preferences`：读取用户偏好。
 - `PUT /preferences`：更新用户偏好。
 - `GET /summaries/latest`：读取最近一次摘要。

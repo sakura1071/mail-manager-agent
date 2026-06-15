@@ -26,6 +26,11 @@
 | 记住用户偏好 | 通过 | 支持默认负责人、忽略发件人、优先级关键词等偏好 |
 | LangGraph 编排 | 通过 | 安装 `langgraph` 后使用 `StateGraph`；未安装时使用本地 fallback 便于测试 |
 | FastAPI 部署 | 通过 | 提供 `app/main.py` 和标准 API 入口 |
+| 网易 163 邮箱读取 | 通过 | 新增 `POST /run/163-mail`，通过 IMAP 按日期范围读取邮件并复用 Agent 流程 |
+| 163 邮箱配置文件 | 通过 | 支持从 `data/netease_email.json` 读取 `email_address/auth_code` 或 `email/key` |
+| IMAP 邮箱选择兼容 | 通过 | `EXAMINE` 失败时 fallback 到 `SELECT`，并尝试服务器邮箱列表 |
+| 网易 Unsafe Login 兼容 | 通过 | 登录后发送 IMAP `ID`，仍被拒绝时返回明确安全登录提示 |
+| 中文邮件解码 | 通过 | 对常见 UTF-8/Latin-1 错位中文做修复 |
 
 ## 3. 测试结果
 
@@ -36,18 +41,18 @@ cd management_agent
 python -m unittest discover -s tests -v
 ```
 
-本地执行结果：
+conda 环境 `agent` 执行结果：
 
 ```text
-Ran 5 tests in 0.047s
+Ran 15 tests in 0.303s
 
-OK (skipped=1)
+OK
 ```
 
 说明：
 
-- 4 个核心测试通过。
-- 1 个 FastAPI 健康检查测试因当前环境未安装 `fastapi` 被跳过。
+- 核心测试通过。
+- FastAPI 健康检查和 163 邮箱接口校验测试均已在 conda 环境 `agent` 中通过。
 - `requirements.txt` 已声明 `fastapi`、`uvicorn`、`langgraph`、`pydantic` 和 `pytest`，部署环境安装后即可启用 FastAPI 测试和真实 LangGraph 编排。
 
 ## 4. Harness 流程记录
